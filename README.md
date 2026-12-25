@@ -28,7 +28,7 @@ Select any movie for its rating, release date, genres and overview.
 
 ### Colors and dark mode
 
-Four colors and a dark mode, saved in the browser. Dark mode follows your device until you press the Dark button.
+There are four colors and a dark mode, and your browser remembers what you pick. Dark mode follows your device until you press the Dark button.
 
 ![Home page in red and blue, and in green and purple dark mode](images/readme/colors.webp)
 
