@@ -1,357 +1,170 @@
-// new api, old api code deleted in 8/02 comment deletion
+// Search page: every movie, narrowed down by words, genres and rating.
 
-const API_KEY = 'api_key=aeb85d16b333a4e890b3632d147b264f'
-const BASE_URL = 'https://api.themoviedb.org/3'
-const API_URL = BASE_URL + '/discover/movie?sort_by=popularity.desc&' + API_KEY;
-const IMG_URL = 'https://image.tmdb.org/t/p/w500';
-const searchURL = BASE_URL + '/search/movie?' + API_KEY;
+const LAST_PAGE = 500; // TMDB serves no more than this.
+const PAGES_PER_LOAD = 20;
 
-const genres = [
-  {
-    "id": 28,
-    "name": "Action"
-  },
-  {
-    "id": 12,
-    "name": "Adventure"
-  },
-  {
-    "id": 16,
-    "name": "Animation"
-  },
-  {
-    "id": 35,
-    "name": "Comedy"
-  },
-  {
-    "id": 80,
-    "name": "Crime"
-  },
-  {
-    "id": 99,
-    "name": "Documentary"
-  },
-  {
-    "id": 18,
-    "name": "Drama"
-  },
-  {
-    "id": 10751,
-    "name": "Family"
-  },
-  {
-    "id": 14,
-    "name": "Fantasy"
-  },
-  {
-    "id": 36,
-    "name": "History"
-  },
-  {
-    "id": 27,
-    "name": "Horror"
-  },
-  {
-    "id": 10402,
-    "name": "Music"
-  },
-  {
-    "id": 9648,
-    "name": "Mystery"
-  },
-  {
-    "id": 10749,
-    "name": "Romance"
-  },
-  {
-    "id": 878,
-    "name": "Science Fiction"
-  },
-  {
-    "id": 10770,
-    "name": "TV Movie"
-  },
-  {
-    "id": 53,
-    "name": "Thriller"
-  },
-  {
-    "id": 10752,
-    "name": "War"
-  },
-  {
-    "id": 37,
-    "name": "Western"
-  }
-];
-
-const main = document.getElementById('main');
 const form = document.getElementById('form');
 const search = document.getElementById('search');
-const tagsEl = document.getElementById('tags');
-const sortButton = document.getElementById('sortbutton');
+const heading = document.getElementById('results-title');
+const grid = document.getElementById('main');
+const status = document.getElementById('status');
+const filterButton = document.getElementById('filterbutton');
+const filters = document.getElementById('filters');
+const tags = document.getElementById('tags');
+const minRating = document.getElementById('min-rating');
+const sort = document.getElementById('sort');
 
-let selectedGenres = [];
-let currentSearchTerm = '';
-let currentPage = 1;
+const chosenGenres = new Set();
+let term = new URLSearchParams(location.search).get('search')?.trim() ?? '';
+
+let movies = new Map(); // id → { movie, card }
+let nextPage = 1;
 let totalPages = 1;
-let isLoading = false;
-let allMovies = [];
-let sortMode = 'default';
+let loading = false;
+let failed = false;
+let request = new AbortController();
 
-setgenre();
+/* ---------- Asking for movies ---------- */
 
-function setgenre() {
-  tagsEl.innerHTML = '';
-  genres.forEach(genre => {
-    const t = document.createElement('div');
-    t.classList.add('tag');
-    t.id = genre.id;
-    t.innerText = genre.name;
-    t.addEventListener('click', () => {
-      if (selectedGenres.length === 0) {
-        selectedGenres.push(genre.id);
-      } else {
-        if (selectedGenres.includes(genre.id)) {
-          selectedGenres.forEach((id, idx) => {
-            if (id === genre.id) {
-              selectedGenres.splice(idx, 1);
-            }
-          });
-        } else {
-          selectedGenres.push(genre.id);
-        }
-      }
-      genreHighlight();
-      reloadMovies();
-    });
-    tagsEl.append(t);
+const askForPage = (page, signal) => {
+  if (term) return askTmdb('search/movie', { query: term, page }, signal);
+
+  const params = { page, sort_by: 'popularity.desc' };
+  if (chosenGenres.size) params.with_genres = [...chosenGenres].join(',');
+  if (minRating.value) params['vote_average.gte'] = minRating.value;
+  if (sort.value) params.sort_by = `vote_average.${sort.value}`;
+  // Otherwise movies with a single perfect or terrible vote come first.
+  if (minRating.value || sort.value) params['vote_count.gte'] = 200;
+  return askTmdb('discover/movie', params, signal);
+};
+
+// TMDB can't filter a word search, so that happens here.
+const matches = (movie) => {
+  if (!term) return true;
+  return [...chosenGenres].every((id) => movie.genre_ids?.includes(id))
+    && movie.vote_average >= Number(minRating.value);
+};
+
+const addMovies = (results) => {
+  results.forEach((movie) => {
+    if (movies.has(movie.id)) return;
+    const card = makeCard(movie);
+    movies.set(movie.id, { movie, card });
+    grid.append(card);
   });
-}
 
-function genreHighlight() {
-  const tags = document.querySelectorAll('.tag');
-  tags.forEach(tag => {
-    tag.classList.remove('highlight');
-  });
-  clearbutton();
-  if (selectedGenres.length !== 0) {
-    selectedGenres.forEach(id => {
-      const highlightedtag = document.getElementById(id);
-      highlightedtag.classList.add('highlight');
-    });
+  if (term && sort.value) {
+    const direction = sort.value === 'desc' ? -1 : 1;
+    const sorted = [...movies.values()].sort((a, b) =>
+      // Unrated movies go last either way.
+      Boolean(b.movie.vote_count) - Boolean(a.movie.vote_count)
+      || direction * (a.movie.vote_average - b.movie.vote_average));
+    grid.append(...sorted.map(({ card }) => card));
   }
-}
+};
 
-function clearbutton() {
-  const existingClear = document.getElementById('clear');
-  if (selectedGenres.length === 0) {
-    if (existingClear) existingClear.remove();
-    return;
-  }
+const nearEnd = () => status.getBoundingClientRect().top < innerHeight + 600;
 
-  if (!existingClear) {
-    let clear = document.createElement('div');
-    clear.classList.add('tag', 'highlight');
-    clear.id = 'clear';
-    clear.innerText = 'Clear x';
-    clear.addEventListener('click', () => {
-      selectedGenres = [];
-      setgenre();
-      genreHighlight();
-      reloadMovies();
-    });
-    tagsEl.append(clear);
-  }
-}
-
-function buildUrl(page) {
-  const pageParam = `&page=${page}`;
-  if (currentSearchTerm) {
-    return `${searchURL}&query=${encodeURIComponent(currentSearchTerm)}${pageParam}`;
-  }
-
-  if (selectedGenres.length !== 0) {
-    return `${API_URL}&with_genres=${encodeURIComponent(selectedGenres.join(','))}${pageParam}`;
-  }
-
-  return `${API_URL}${pageParam}`;
-}
-
-function matchesSelectedGenres(movie) {
-  if (selectedGenres.length === 0) return true;
-  if (!movie.genre_ids || !Array.isArray(movie.genre_ids)) return false;
-  return movie.genre_ids.some(id => selectedGenres.includes(id));
-}
-
-function updateSortButtonLabel() {
-  if (!sortButton) return;
-  if (sortMode === 'highest') {
-    sortButton.innerText = 'Sort: Highest';
-  } else if (sortMode === 'lowest') {
-    sortButton.innerText = 'Sort: Lowest';
-  } else {
-    sortButton.innerText = 'Sort: Default';
-  }
-}
-
-function getSortedMovies(movies) {
-  const sorted = [...movies];
-  if (sortMode === 'highest') {
-    sorted.sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
-  } else if (sortMode === 'lowest') {
-    sorted.sort((a, b) => (a.vote_average || 0) - (b.vote_average || 0));
-  }
-  return sorted;
-}
-
-function mergeMovies(movies) {
-  const existingIds = new Set(allMovies.map(movie => movie.id));
-  movies.forEach(movie => {
-    if (!existingIds.has(movie.id)) {
-      allMovies.push(movie);
-      existingIds.add(movie.id);
-    }
-  });
-}
-
-async function fetchMovies(reset = false) {
-  if (isLoading) return;
-  if (!reset && currentPage > totalPages) return;
-
-  if (reset) {
-    currentPage = 1;
-    totalPages = 1;
-    allMovies = [];
-    main.innerHTML = '';
-  }
-
-  isLoading = true;
+const load = async () => {
+  if (loading || failed || nextPage > totalPages) return;
+  const { signal } = request;
+  loading = true;
+  status.textContent = 'Loading';
 
   try {
-    let pageResults = [];
-    let reachedEnd = false;
-
-    while (pageResults.length === 0 && !reachedEnd) {
-      if (currentPage > totalPages) {
-        reachedEnd = true;
-        break;
-      }
-
-      const response = await fetch(buildUrl(currentPage));
-      const data = await response.json();
-
-      totalPages = data.total_pages || 1;
-      pageResults = data.results || [];
-
-      // TMDB search endpoint does not support with_genres, so filter client-side.
-      if (currentSearchTerm && selectedGenres.length !== 0) {
-        pageResults = pageResults.filter(matchesSelectedGenres);
-      }
-
-      currentPage += 1;
-      if (currentPage > totalPages && pageResults.length === 0) {
-        reachedEnd = true;
-      }
+    let found = [];
+    for (let i = 0; i < PAGES_PER_LOAD && !found.length && nextPage <= totalPages; i += 1) {
+      const data = await askForPage(nextPage, signal);
+      if (signal.aborted) return;
+      totalPages = Math.min(data.total_pages, LAST_PAGE);
+      nextPage += 1;
+      found = data.results.filter(matches);
     }
-
-    if (pageResults.length !== 0) {
-      mergeMovies(pageResults);
-      renderMovies();
-      return;
-    }
-
-    if (allMovies.length === 0) {
-      main.innerHTML = `<h1 class='noresults'>No Results Were Found :(</h1>`;
-    }
-  } catch (err) {
-    if (allMovies.length === 0) {
-      main.innerHTML = `<h1 class='noresults'>Something went wrong loading movies.</h1>`;
-    }
+    addMovies(found);
+    // That many pages with no match means the rest won't be worth the wait.
+    if (!found.length) totalPages = 0;
+    status.textContent = movies.size ? '' : 'No movies found.';
+  } catch {
+    if (signal.aborted) return;
+    failed = true;
+    status.replaceChildren(...makeRetry("Couldn't load movies.", () => {
+      failed = false;
+      load();
+    }));
   } finally {
-    isLoading = false;
-  }
-}
-
-function renderMovies() {
-  const sortedMovies = getSortedMovies(allMovies);
-  main.innerHTML = '';
-
-  if (sortedMovies.length === 0) {
-    main.innerHTML = `<h1 class='noresults'>No Results Were Found :(</h1>`;
-    return;
+    if (!signal.aborted) loading = false;
   }
 
-  sortedMovies.forEach(movie => {
-    const { title, poster_path, vote_average, overview } = movie;
-    const movieEl = document.createElement('div');
-    movieEl.classList.add('movie');
-    movieEl.innerHTML = `
-      <img src = "${poster_path ? IMG_URL + poster_path : "./images/movieplaceholder.png"}" 
-      alt = "${title}">
-      <div class="movie-info">
-        <h3>${title}</h3>
-        <span class="${getColor(vote_average)}">${vote_average}</span>
-      </div>
-      <div class="overview">
-        <h3>Overview</h3>
-        ${overview || 'No overview available.'}
-      </div>
-    `;
-    main.appendChild(movieEl);
+  // Tall screens can need more than one page before there's anything to scroll.
+  if (nearEnd()) load();
+};
+
+// Drops whatever is still loading, so old results can't land in a new list.
+const startOver = () => {
+  request.abort();
+  request = new AbortController();
+  movies = new Map();
+  nextPage = 1;
+  totalPages = 1;
+  loading = false;
+  failed = false;
+  grid.replaceChildren();
+  heading.textContent = term ? `Results for “${term}”` : 'Movies';
+  document.title = `${term || 'Search'} | Rate My Movie`;
+  load();
+};
+
+new IntersectionObserver(() => { if (nearEnd()) load(); }, { rootMargin: '600px' }).observe(status);
+
+/* ---------- Search, filters and sorting ---------- */
+
+const filtersChanged = () => {
+  const count = chosenGenres.size + Boolean(minRating.value);
+  filterButton.textContent = count ? `Filters (${count})` : 'Filters';
+  startOver();
+};
+
+Object.entries(GENRES).sort((a, b) => a[1].localeCompare(b[1])).forEach(([id, name]) => {
+  const tag = make('button', 'btn', name);
+  tag.type = 'button';
+  tag.setAttribute('aria-pressed', false);
+  tag.addEventListener('click', () => {
+    const on = !chosenGenres.delete(Number(id));
+    if (on) chosenGenres.add(Number(id));
+    tag.setAttribute('aria-pressed', on);
+    filtersChanged();
   });
-}
+  tags.append(tag);
+});
 
-function getColor(vote) {
-  if (vote >= 8) {
-    return 'green';
-  } else if (vote >= 5) {
-    return 'orange';
-  } else {
-    return 'red';
-  }
-}
+document.getElementById('clear').addEventListener('click', () => {
+  chosenGenres.clear();
+  minRating.value = '';
+  [...tags.children].forEach((tag) => tag.setAttribute('aria-pressed', false));
+  filtersChanged();
+});
+
+filterButton.addEventListener('click', () => {
+  filters.hidden = !filters.hidden;
+  filterButton.setAttribute('aria-expanded', !filters.hidden);
+});
+
+minRating.addEventListener('change', filtersChanged);
+sort.addEventListener('change', startOver);
 
 form.addEventListener('submit', (e) => {
   e.preventDefault();
-  currentSearchTerm = search.value.trim();
-  reloadMovies();
+  term = search.value.trim();
+  try {
+    history.replaceState(null, '', term ? `?search=${encodeURIComponent(term)}` : location.pathname);
+  } catch {
+    // Some browsers don't allow this when the page is opened as a file.
+  }
+  startOver();
 });
 
-if (sortButton) {
-  sortButton.addEventListener('click', () => {
-    if (sortMode === 'default') {
-      sortMode = 'highest';
-    } else if (sortMode === 'highest') {
-      sortMode = 'lowest';
-    } else {
-      sortMode = 'default';
-    }
-    updateSortButtonLabel();
-    renderMovies();
-  });
-}
-
-window.addEventListener('scroll', () => {
-  const nearBottom =
-    window.innerHeight + window.scrollY >= document.body.offsetHeight - 400;
-  if (nearBottom) {
-    fetchMovies(false);
-  }
-});
-
-function reloadMovies() {
-  fetchMovies(true);
-}
-
-function hidebutton() {
-  var x = document.getElementById("tags");
-  if (x.style.display === "none") {
-    x.style.display = "flex";
-  } else {
-    x.style.display = "none";
-  }
-}
-
-updateSortButtonLabel();
-reloadMovies();
+// The browser may put back what was chosen before, so start from the real state.
+search.value = term;
+minRating.value = '';
+sort.value = '';
+startOver();

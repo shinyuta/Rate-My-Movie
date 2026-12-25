@@ -1,146 +1,124 @@
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-  <!-- we didn't use bootstrap css but for some reason removing this destroys our layout (removed on 8/2) -->
-
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.3.1/dist/css/bootstrap.min.css"
-    integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T" crossorigin="anonymous">
-  <link rel="stylesheet" href="./searchpage.css" />
-  <title>Rate My Movie</title>
+  <meta name="description" content="Search movies by name, genre and rating.">
+  <title>Search | Rate My Movie</title>
+  <link rel="icon" type="image/svg+xml" href="./images/favicon.svg">
+  <script>
+    // Set the colours before anything paints, so dark mode never flashes white.
+    (function () {
+      var root = document.documentElement.dataset;
+      var theme, skin;
+      try {
+        theme = localStorage.getItem('rmm-theme');
+        skin = localStorage.getItem('rmm-skin');
+      } catch (e) { /* storage blocked */ }
+      root.theme = theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      root.skin = skin || 'velvet';
+    })();
+  </script>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./theme-switch.js" defer></script>
+  <script src="./tmdb.js" defer></script>
+  <script src="./searchpage.js" defer></script>
 </head>
 
 <body>
-  <div class="topnav">
-    <a href="./index.html">Home</a>
-    <a class="active" href="./searchpage.html">Search</a>
-
-    <div class="imagediv">
-      <img id='logo' src="./images/Logo.png">
-    </div>
-
-    <div class="search-container">
-      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme">
-        <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path fill="currentColor" d="M21 12.79A9 9 0 0 1 11.21 3a7 7 0 1 0 9.79 9.79Z" />
-        </svg>
-        <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path fill="currentColor"
-            d="M12 18a6 6 0 1 1 0-12 6 6 0 0 1 0 12Zm0-16a1 1 0 0 1 1 1v1a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1Zm0 18a1 1 0 0 1 1 1v1a1 1 0 1 1-2 0v-1a1 1 0 0 1 1-1Zm10-9a1 1 0 0 1-1 1h-1a1 1 0 1 1 0-2h1a1 1 0 0 1 1 1ZM4 12a1 1 0 0 1-1 1H2a1 1 0 1 1 0-2h1a1 1 0 0 1 1 1Zm14.95-7.95a1 1 0 0 1 0 1.41l-.7.7a1 1 0 1 1-1.41-1.41l.7-.7a1 1 0 0 1 1.41 0ZM6.16 17.84a1 1 0 0 1 0 1.41l-.7.7a1 1 0 0 1-1.41-1.41l.7-.7a1 1 0 0 1 1.41 0Zm12.79 1.41a1 1 0 0 1-1.41 0l-.7-.7a1 1 0 1 1 1.41-1.41l.7.7a1 1 0 0 1 0 1.41ZM5.46 6.16a1 1 0 0 1-1.41 0l-.7-.7A1 1 0 1 1 4.76 4.05l.7.7a1 1 0 0 1 0 1.41Z" />
-        </svg>
+  <header class="siteHeader">
+    <nav class="siteNav" aria-label="Main">
+      <a class="siteLogo" href="./index.html">
+        <span class="icon icon--film" aria-hidden="true"></span>
+        <span>Rate My Movie</span>
+      </a>
+      <button type="button" class="btn btn--icon menuButton" aria-label="Menu" aria-controls="menu" aria-expanded="false">
+        <span class="icon icon--menu" aria-hidden="true"></span>
       </button>
-      <form id='form' action="./searchpage.html">
-        <input type='text' placeholder="Search..." id="search" class="search" name="search">
+      <div id="menu" class="menu">
+        <ul class="navLinks">
+          <li><a class="btn" href="./index.html">Home</a></li>
+          <li><a class="btn" href="./searchpage.html" aria-current="page">Search</a></li>
+        </ul>
+        <fieldset class="skinSet">
+          <legend class="srOnly">Site color</legend>
+          <label class="skinOption" title="Velvet">
+            <input type="radio" name="skin" value="velvet" class="srOnly">
+            <span class="btn btn--icon" aria-hidden="true"><span class="chip" style="--swatch: #b3122f"></span></span>
+            <span class="srOnly">Velvet</span>
+          </label>
+          <label class="skinOption" title="Ice">
+            <input type="radio" name="skin" value="ice" class="srOnly">
+            <span class="btn btn--icon" aria-hidden="true"><span class="chip" style="--swatch: #2450e0"></span></span>
+            <span class="srOnly">Ice</span>
+          </label>
+          <label class="skinOption" title="Forest">
+            <input type="radio" name="skin" value="forest" class="srOnly">
+            <span class="btn btn--icon" aria-hidden="true"><span class="chip" style="--swatch: #006241"></span></span>
+            <span class="srOnly">Forest</span>
+          </label>
+          <label class="skinOption" title="Grape">
+            <input type="radio" name="skin" value="grape" class="srOnly">
+            <span class="btn btn--icon" aria-hidden="true"><span class="chip" style="--swatch: #6a35d0"></span></span>
+            <span class="srOnly">Grape</span>
+          </label>
+        </fieldset>
+        <button type="button" id="theme-toggle" class="btn" aria-pressed="false">
+          <span class="check" aria-hidden="true"></span>
+          Dark
+        </button>
+      </div>
+      <form id="form" class="headSearch field" action="./searchpage.html" role="search">
+        <input type="search" id="search" name="search" placeholder="Search movies" aria-label="Search movies" enterkeyhint="search" autocomplete="off">
       </form>
-    </div>
-  </div>
+    </nav>
+  </header>
 
-  <div id="controls-row">
-    <div id="filterbutton" onclick="hidebutton()">
-      Filters
-    </div>
-    <button id="sortbutton" type="button">
-      Sort: Default
-    </button>
-  </div>
-
-  <div id="tags">
-    <div class="tag">Action</div>
-    <div class="tag">Adventure</div>
-    <div class="tag">Drama</div>
-    <div class="tag">Comedy</div>
-  </div>
-
-  <main id="main">
-
-    <div class="movie">
-      <img src="https://thumbs.dreamstime.com/b/
-        movie-slate-film-reel-wood-clapper-wooden-backgorund-36502412.jpg" alt="image">
-
-      <div class="movie-info">
-        <h3>Movie Title</h3>
-        <span class="green">9.8</span>
-      </div>
-
-      <div class="overview">
-        <h3>Overview</h3>
-        Lorem ipsum dolor sit amet consectetur
-        adipisicing elit. Impedit, beatae ipsum.
-        Deserunt rerum fugiat eius quis vitae sed sunt quibusdam?
+  <main class="siteMain">
+    <div class="resultsHead">
+      <h1 id="results-title" class="pageTitle">Movies</h1>
+      <div class="controls">
+        <button type="button" id="filterbutton" class="btn" aria-controls="filters" aria-expanded="false">Filters</button>
+        <label class="field">
+          Sort by
+          <select id="sort">
+            <option value="">Default</option>
+            <option value="desc">Highest rated</option>
+            <option value="asc">Lowest rated</option>
+          </select>
+        </label>
       </div>
     </div>
 
-    <div class="movie">
-      <img src="https://thumbs.dreamstime.com/b/
-        movie-slate-film-reel-wood-clapper-wooden-backgorund-36502412.jpg" alt="image">
-
-      <div class="movie-info">
-        <h3>Movie Title</h3>
-        <span class="green">9.8</span>
-      </div>
-
-      <div class="overview">
-
-        <h3>Overview</h3>
-        Lorem ipsum dolor sit amet consectetur
-        adipisicing elit. Impedit, beatae ipsum.
-        Deserunt rerum fugiat eius quis vitae sed sunt quibusdam?
-      </div>
-    </div>
-
-    <div class="movie">
-      <img src="https://thumbs.dreamstime.com/b/
-        movie-slate-film-reel-wood-clapper-wooden-backgorund-36502412.jpg" alt="image">
-
-      <div class="movie-info">
-        <h3>Movie Title</h3>
-        <span class="green">9.8</span>
-      </div>
-
-      <div class="overview">
-        <h3>Overview</h3>
-        Lorem ipsum dolor sit amet consectetur
-        adipisicing elit. Impedit, beatae ipsum.
-        Deserunt rerum fugiat eius quis vitae sed sunt quibusdam?
+    <div id="filters" class="filters panel" hidden>
+      <div id="tags" class="tags" role="group" aria-label="Genres"></div>
+      <div class="filterRow">
+        <label class="field">
+          Rating
+          <select id="min-rating">
+            <option value="">Any</option>
+            <option value="5">5 and up</option>
+            <option value="6">6 and up</option>
+            <option value="7">7 and up</option>
+            <option value="8">8 and up</option>
+          </select>
+        </label>
+        <button type="button" id="clear" class="btn">Clear</button>
       </div>
     </div>
 
-    <div class="movie">
-      <img src="https://thumbs.dreamstime.com/b/
-        movie-slate-film-reel-wood-clapper-wooden-backgorund-36502412.jpg" alt="image">
-
-      <div class="movie-info">
-        <h3>Movie Title</h3>
-        <span class="green">9.8</span>
-      </div>
-
-      <div class="overview">
-        <h3>Overview</h3>
-        Lorem ipsum dolor sit amet consectetur
-        adipisicing elit. Impedit, beatae ipsum.
-        Deserunt rerum fugiat eius quis vitae sed sunt quibusdam?
-      </div>
-    </div>
-
+    <ul id="main" class="movieGrid"></ul>
+    <p id="status" class="status" role="status"></p>
   </main>
 
-  <footer>
-    <div id="Links">
-      <ul id="footerlist">
-        <li> <a href="link">Feedback</a></li>
-        <li><a href="mailto:ratemymoviee@gmail.com">Send an email</a></li>
-        <li><a href="https://www.google.com/maps/" target="_blank">Find a Theater</a></li>
-      </ul>
-    </div>
-    <div id="LogoCopy"></div>
-    <p>RateMyMovie™</p>
-    </div>
+  <footer class="siteFooter">
+    <ul class="footerLinks">
+      <li><a class="textLink" href="mailto:ratemymoviee@gmail.com">Send an email</a></li>
+      <li><a class="textLink" href="https://www.google.com/maps/search/movie+theaters" target="_blank" rel="noopener noreferrer">Find a theater</a></li>
+    </ul>
+    <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
   </footer>
-
-  <script src="./searchpage.js"></script>
-  <script src="./theme-switch.js"></script>
 </body>
 
 </html>
