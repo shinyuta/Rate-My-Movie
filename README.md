@@ -45,10 +45,7 @@ There are four colors and a dark mode, and your browser remembers what you pick.
 
 ## Installation
 
-No installation is required.
-
-1. Clone this repository.
-2. Open `index.html` in your browser.
+Clone this repository and open `index.html` in your browser.
 
 You need an internet connection to load the movies.
 
