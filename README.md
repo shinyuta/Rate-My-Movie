@@ -1,4 +1,13 @@
-# Rate My Movie
+<p align="center">
+  <img src="images/readme/banner.svg" alt="Rate My Movie" width="100%">
+</p>
+
+<p align="center">
+  <img src="images/readme/badge-html.svg" alt="HTML" height="32">
+  <img src="images/readme/badge-css.svg" alt="CSS" height="32">
+  <img src="images/readme/badge-javascript.svg" alt="JavaScript" height="32">
+  <img src="images/readme/badge-license.svg" alt="MIT License" height="32">
+</p>
 
 A movie discovery web app built for Project #1 in the University of Minnesota Full-Stack Coding Bootcamp (Summer 2023).
 
@@ -36,18 +45,15 @@ There are four colors and a dark mode, and your browser remembers what you pick.
 
 ![Home page, menu and search results on a phone](images/readme/mobile.webp)
 
-## Built With
-
-- HTML
-- CSS
-- JavaScript
-- [TMDB API](https://developer.themoviedb.org/docs/getting-started)
-
-## Installation
+## Run it
 
 Clone this repository and open `index.html` in your browser.
 
 You need an internet connection to load the movies.
+
+## Built with
+
+HTML, CSS, JavaScript and the [TMDB API](https://developer.themoviedb.org/docs/getting-started).
 
 ## Credits
 
